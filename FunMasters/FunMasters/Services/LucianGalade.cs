@@ -39,7 +39,16 @@ public class LucianGalade(
         return setting?.Enabled ?? true;
     }
 
-    private async Task SendAsync(string triggerKey, string message)
+    /// <summary>
+    /// Sends the message, with the picture carried as the photo when one is given. The message is
+    /// the same either way: the picture rides along, it never replaces the text.
+    /// </summary>
+    private async Task SendAsync(
+        string triggerKey,
+        string message,
+        Stream? imageStream = null,
+        string? imageFileName = null,
+        string? imageContentType = null)
     {
         try
         {
@@ -49,7 +58,10 @@ public class LucianGalade(
                 return;
             }
 
-            await telegram.SendMessageAsync(message);
+            if (imageStream != null)
+                await telegram.SendPhotoAsync(message, imageStream, imageFileName ?? "cover.jpg", imageContentType ?? "image/jpeg");
+            else
+                await telegram.SendMessageAsync(message);
         }
         catch (Exception ex)
         {
@@ -158,8 +170,21 @@ public class LucianGalade(
     public Task SendNewMemberAsync(string userName) =>
         SendAsync(LucianTriggers.NewMember, BuildNewMemberMessage(userName));
 
-    public Task SendNewSuggestionAsync(string userName, string gameTitle) =>
-        SendAsync(LucianTriggers.NewSuggestion, BuildNewSuggestionMessage(userName, gameTitle));
+    /// <summary>
+    /// The title a member submitted for the Council's consideration. The title's page is linked, and
+    /// the cover art rides along as the photo when the member brought one.
+    /// </summary>
+    public Task SendNewSuggestionAsync(
+        Guid suggestionId,
+        string userName,
+        string gameTitle,
+        Stream? coverStream = null,
+        string? coverFileName = null,
+        string? coverContentType = null) =>
+        SendAsync(
+            LucianTriggers.NewSuggestion,
+            BuildNewSuggestionMessage(userName, gameTitle, TitleLink(suggestionId)),
+            coverStream, coverFileName, coverContentType);
 
     public Task SendSuggestionEditedAsync(string userName, string newTitle) =>
         SendAsync(LucianTriggers.SuggestionAmended, BuildSuggestionAmendedMessage(userName, newTitle));
@@ -416,10 +441,12 @@ public class LucianGalade(
         return Close(sb);
     }
 
-    public static string BuildNewSuggestionMessage(string userName, string gameTitle)
+    public static string BuildNewSuggestionMessage(string userName, string gameTitle, string? link = null)
     {
         var sb = Open();
         sb.AppendLine($"{Escape(userName)} has submitted <b>{Escape(gameTitle)}</b> for the Council's consideration.");
+        if (!string.IsNullOrWhiteSpace(link))
+            sb.AppendLine(link);
         sb.AppendLine("\nThe docket has been updated.");
         return Close(sb);
     }

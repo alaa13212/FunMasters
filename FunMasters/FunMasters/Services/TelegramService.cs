@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FunMasters.Services;
 
-public class TelegramService(HttpClient httpClient, IConfiguration configuration)
+public class TelegramService(HttpClient httpClient, IConfiguration configuration, ILogger<TelegramService> logger)
 {
     private readonly string _botToken = configuration["Telegram:BotToken"] ?? "";
     private readonly string _chatId = configuration["Telegram:ChatId"] ?? "";
@@ -27,7 +27,8 @@ public class TelegramService(HttpClient httpClient, IConfiguration configuration
         var url = $"https://api.telegram.org/bot{_botToken}/sendMessage";
         var body = JsonSerializer.Serialize(new { chat_id = _chatId, text, parse_mode = "HTML" }, JsonOptions);
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
-        await httpClient.PostAsync(url, content);
+        using var response = await httpClient.PostAsync(url, content);
+        await EnsureAcceptedAsync(response, "sendMessage");
     }
 
     public async Task SendPhotoAsync(string caption, Stream photoStream, string fileName, string contentType)
@@ -49,6 +50,22 @@ public class TelegramService(HttpClient httpClient, IConfiguration configuration
         streamContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         content.Add(streamContent, "photo", fileName);
 
-        await httpClient.PostAsync(url, content);
+        using var response = await httpClient.PostAsync(url, content);
+        await EnsureAcceptedAsync(response, "sendPhoto");
+    }
+
+    /// <summary>
+    /// Telegram answers a rejected message with a body that says why. Left unchecked, a refusal
+    /// reads as a delivery, so the reason is logged and raised.
+    /// </summary>
+    private async Task EnsureAcceptedAsync(HttpResponseMessage response, string method)
+    {
+        if (response.IsSuccessStatusCode)
+            return;
+
+        var body = await response.Content.ReadAsStringAsync();
+        logger.LogWarning("Telegram {Method} refused the message ({Status}): {Body}",
+            method, (int)response.StatusCode, body);
+        throw new HttpRequestException($"Telegram {method} refused the message: {body}");
     }
 }

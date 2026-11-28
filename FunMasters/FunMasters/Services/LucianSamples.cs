@@ -51,7 +51,7 @@ public static class LucianSamples
             [LucianTriggers.PlaytimeShaming] = LucianGalade.BuildPlaytimeShamingMessage(
                 NextTitle, 2, ["Omar", "Khaled"], isRepeat: true),
             [LucianTriggers.NewMember] = LucianGalade.BuildNewMemberMessage("Khaled"),
-            [LucianTriggers.NewSuggestion] = LucianGalade.BuildNewSuggestionMessage("Omar", "Omori"),
+            [LucianTriggers.NewSuggestion] = LucianGalade.BuildNewSuggestionMessage("Omar", "Omori", titleLink),
             [LucianTriggers.Discount] = LucianGalade.BuildDiscountMessage(discounted),
             [LucianTriggers.FreeTitle] = LucianGalade.BuildGameFreeMessage(
                 NextTitle, "https://store.steampowered.com/app/753640"),

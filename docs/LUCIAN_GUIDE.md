@@ -114,6 +114,8 @@ Every message is one of two forms. Which form a trigger uses is set in `LucianTr
 
 A one-liner may carry a link on a second line (the long-review announcement does). Build one with the `OneLine()` helper, never by hand.
 
+A message may also carry a **picture**: the text becomes the caption of the photo. The picture never replaces the text — it is the same message with the artwork attached.
+
 ### 4.1 Formatting rules
 
 - **Bold with `<b>...</b>`** — names, titles, counts, dates, scores, percentages.
@@ -124,6 +126,7 @@ A one-liner may carry a link on a second line (the long-review announcement does
 - **Plurals**: use singular with `(s)` for general grammaticality: `"member(s)"`, `"verdict(s)"`, `"day(s)"`. It is the established pattern, do not "fix" it.
 - **Dates**: `dd MMM yyyy` format. (`15 Jul 2026`).
 - **Playtime formatting**: use the existing `FormatPlaytime(int minutes)` helper. Do not hand-format.
+- **Links**: on their own line, just before the body closer, and never wrapped in `<b>` or `<i>`. `TitleLink(suggestionId)` builds the link to a title's page.
 
 ---
 
@@ -361,6 +364,23 @@ Duly noted.
 — Lucian Galade, Chief of Staff
 ```
 
+### 7.7 Good — new title submitted, with its cover art
+
+The notice carries the title's page, and the cover art rides along as the photo: the text above becomes its caption.
+
+```text
+Esteemed members of the <b>Council of Fun Masters</b>,
+
+Omar has submitted <b>Omori</b> for the Council's consideration.
+https://fun.trobbio.party/game/5a3c1e0b-7d42-4f9a-9b1e-2c6d8e4f0a17
+
+The docket has been updated.
+
+— Lucian Galade, Chief of Staff
+```
+
+A title submitted without cover art brings the same notice with no picture — the link is there either way.
+
 ---
 
 ## 8. Triggers, switches and the Cabinet
@@ -392,6 +412,8 @@ When adding a new message to `LucianGalade.cs`:
 - [ ] Use `Escape()` for every user-supplied string and game title; HTML-wrap only the static literals.
 - [ ] Bold counts, names (when introduced), scores, and dates.
 - [ ] Italic the signature and any verdict labels.
+- [ ] If the message is about a title, link the title's page with `TitleLink` on its own line before the closer.
+- [ ] If the title has cover art, send it as the photo (`GameCoverStorage.OpenCover`): the text becomes the caption.
 - [ ] End with a body closer picked from §5.3, or add a new one (and document it here).
 - [ ] If you introduce a new system status, term, or phrase, update §6 *and* this checklist.
 

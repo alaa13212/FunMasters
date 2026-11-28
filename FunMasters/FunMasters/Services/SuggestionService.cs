@@ -221,7 +221,23 @@ public class SuggestionService(
         {
             var user = await db.Users.FindAsync(userId);
             if (user != null)
-                await lucianGalade.SendNewSuggestionAsync(user.UserName ?? "Unknown", request.Title);
+            {
+                var cover = coverStorage.OpenCover(suggestion.Id);
+                try
+                {
+                    await lucianGalade.SendNewSuggestionAsync(
+                        suggestion.Id,
+                        user.UserName ?? "Unknown",
+                        request.Title,
+                        cover?.Content,
+                        cover?.FileName,
+                        cover?.ContentType);
+                }
+                finally
+                {
+                    cover?.Content.Dispose();
+                }
+            }
         }
 
         return ApiResult<Guid>.Ok(suggestion.Id);
