@@ -1,0 +1,151 @@
+@inject IRatingApiService RatingApi
+
+@* "Verdicts outstanding": the concluded titles the member has yet to judge. Self-contained - it
+   loads its own docket, delivers its own verdicts and sizes itself - so a page only places the tag.
+   It owns its spacing because it renders nothing at all when there is nothing to judge, and a
+   wrapper on the page would leave an empty gap behind. Every row starts closed and one opens at a
+   time; a draft survives closing its row. *@
+@if (Docket is { } docket && (docket.Entries.Count > 0 || _delivered.Count > 0))
+{
+    <section class="max-w-[700px] mx-auto my-8" aria-labelledby="verdict-docket-title">
+        <header class="flex items-center gap-3 mb-3">
+            <h2 id="verdict-docket-title" class="text-2xl font-bold">Verdicts outstanding</h2>
+            @if (docket.Entries.Count > 0)
+            {
+                <span class="badge badge-primary font-extrabold">@docket.Entries.Count</span>
+            }
+        </header>
+
+        <LucianSays Remarks="docket.LucianRemarks"/>
+
+        <ol class="flex flex-col gap-2 mt-3">
+            @foreach (var delivered in _delivered)
+            {
+                <VerdictReceipt @key="delivered" Game="delivered.Game" Verdict="delivered.Verdict"/>
+            }
+            @foreach (var entry in docket.Entries)
+            {
+                <DocketEntry @key="entry.Game.Id" Entry="entry"
+                             IsOpen="entry.Game.Id == _openId"
+                             OnToggle="() => Toggle(entry.Game.Id)">
+                    <ReviewForm Model="DraftFor(entry)"
+                                FormName="@("verdict-" + entry.Game.Id.ToString("n"))"
+                                SubmitLabel="Rate"
+                                OnValidSubmit="() => DeliverAsync(entry)"
+                                OnCancel="Close"
+                                CancelLabel="Not now"/>
+                    @if (_errors.TryGetValue(entry.Game.Id, out var error))
+                    {
+                        <div class="alert alert-error mt-3"><span>@error</span></div>
+                    }
+                </DocketEntry>
+            }
+        </ol>
+    </section>
+}
+
+@code {
+    /// <summary>Raised after each verdict lands, for a page that lists verdicts of its own.</summary>
+    [Parameter] public EventCallback OnDelivered { get; set; }
+
+    [PersistentState] public VerdictDocketDto? Docket { get; set; }
+
+    private const string NotRecorded = "The Council could not record your verdict. Please try again.";
+
+    private readonly Dictionary<Guid, ReviewFormModel> _drafts = [];
+
+    /// <summary>Per title, so a failure reported after the member opened another row stays on its own.</summary>
+    private readonly Dictionary<Guid, string> _errors = [];
+
+    private readonly List<Delivered> _delivered = [];
+    private Guid? _openId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Docket ??= await RatingApi.GetVerdictDocketAsync();
+        }
+        catch (Exception)
+        {
+            // No docket, no panel: the page carries on without it.
+        }
+    }
+
+    private void Toggle(Guid gameId) => _openId = _openId == gameId ? null : gameId;
+
+    private void Close() => _openId = null;
+
+    /// <summary>One draft per title, so closing a row or opening another never loses what was typed.</summary>
+    private ReviewFormModel DraftFor(DocketEntryDto entry)
+    {
+        if (!_drafts.TryGetValue(entry.Game.Id, out var draft))
+        {
+            draft = ReviewFormModel.ForTitle(entry.Game.Status, entry.Game.ActiveAtUtc, entry.Game.FinishedAtUtc);
+            _drafts[entry.Game.Id] = draft;
+        }
+
+        return draft;
+    }
+
+    private async Task DeliverAsync(DocketEntryDto entry)
+    {
+        var gameId = entry.Game.Id;
+        var draft = _drafts[gameId];
+        _errors.Remove(gameId);
+
+        if (await SubmitAsync(gameId, draft) is { } error)
+        {
+            _errors[gameId] = error;
+            return;
+        }
+
+        _drafts.Remove(gameId);
+        _delivered.Add(new Delivered(entry.Game, draft));
+        Docket!.Entries.Remove(entry);
+
+        // The member may have opened another row while this one was saving; leave that one open.
+        if (_openId == gameId)
+            _openId = null;
+
+        await RefreshAsync();
+        await OnDelivered.InvokeAsync();
+    }
+
+    /// <returns>Null once the verdict is in, otherwise why it is not.</returns>
+    private async Task<string?> SubmitAsync(Guid gameId, ReviewFormModel draft)
+    {
+        draft.IsSubmitting = true;
+        try
+        {
+            var result = await RatingApi.CreateRatingAsync(draft.ToCreateRequest(gameId));
+            return result.Success ? null : result.ErrorMessage ?? NotRecorded;
+        }
+        catch (Exception)
+        {
+            return NotRecorded;
+        }
+        finally
+        {
+            draft.IsSubmitting = false;
+        }
+    }
+
+    /// <summary>
+    /// Re-read after a delivery so Lucian's remark and every tally match the server, including
+    /// verdicts other members delivered while this page was open.
+    /// </summary>
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            Docket = await RatingApi.GetVerdictDocketAsync();
+        }
+        catch (Exception)
+        {
+            // The delivered title is already off the list; the rest catch up on the next visit.
+        }
+    }
+
+    private sealed record Delivered(SuggestionDto Game, ReviewFormModel Verdict);
+}

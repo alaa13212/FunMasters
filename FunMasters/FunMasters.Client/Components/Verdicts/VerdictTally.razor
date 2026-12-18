@@ -1,0 +1,28 @@
+@* Where a title's verdicts stand, one dot per member Lucian waits on: filled once delivered, ringed
+   in amber for the viewer's own missing one, hollow for everyone else still owing. *@
+@if (Awaited > 0)
+{
+    <span class="flex flex-col items-end gap-1.5 max-sm:flex-row max-sm:items-center max-sm:gap-2"
+          title="Filled: delivered. Amber ring: yours.">
+        <span class="flex gap-1" aria-hidden="true">
+            @for (var i = 0; i < Awaited; i++)
+            {
+                <span class="size-2.5 rounded-full @DotClass(i)"></span>
+            }
+        </span>
+        <span class="text-xs opacity-60 whitespace-nowrap">@Delivered of @Awaited verdicts in</span>
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired] public int Delivered { get; set; }
+    [Parameter, EditorRequired] public int Awaited { get; set; }
+
+    /// <summary>Whether the viewer is among the awaited, which gives them the first empty dot.</summary>
+    [Parameter] public bool IncludesYou { get; set; }
+
+    private string DotClass(int i) =>
+        i < Delivered ? "bg-success"
+        : i == Delivered && IncludesYou ? "ring-2 ring-inset ring-primary"
+        : "ring-1 ring-inset ring-base-content/25";
+}

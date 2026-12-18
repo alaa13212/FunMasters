@@ -39,9 +39,62 @@ public class ReviewFormModel
     /// <summary>Whether this form offers the active-window playtime field alongside the lifetime one.</summary>
     public bool ShowPlaytime2Weeks { get; set; }
 
+    /// <summary>When the title went before the Council and when it left, if known; the active-window field names them.</summary>
+    public DateTime? ActiveFromUtc { get; set; }
+    public DateTime? ActiveToUtc { get; set; }
+
     public bool IsSubmitting { get; set; }
 
-    public string GetRatingLabel() => RatingUtils.GetRatingLabel((int)(Score * 10));
+    /// <summary>
+    /// A blank form for a title in this state: the active-window field appears once the title has
+    /// gone before the Council, and names the dates it was there.
+    /// </summary>
+    public static ReviewFormModel ForTitle(SuggestionStatus status, DateTime? activeFromUtc, DateTime? activeToUtc) => new()
+    {
+        ShowPlaytime2Weeks = HasActiveWindow(status),
+        ActiveFromUtc = activeFromUtc,
+        ActiveToUtc = activeToUtc
+    };
+
+    /// <summary>Fills the form with a verdict already delivered, so it can be revised.</summary>
+    public void LoadVerdict(decimal score, string? comment, int? playtimeMinutes, int? activeWindowMinutes)
+    {
+        Score = score;
+        Comment = comment;
+        PlaytimeHours = ToHours(playtimeMinutes);
+        Playtime2WeeksHours = ToHours(activeWindowMinutes);
+    }
+
+    /// <summary>The score as the server keeps it: 1 to 100.</summary>
+    private int ScorePoints => (int)(Score * 10);
+
+    public string GetRatingLabel() => RatingUtils.GetRatingLabel(ScorePoints);
+
+    /// <summary>This form as a new verdict on the given title.</summary>
+    public CreateRatingRequest ToCreateRequest(Guid suggestionId) => new()
+    {
+        SuggestionId = suggestionId,
+        Score = ScorePoints,
+        Comment = Comment,
+        ManualPlaytimeMinutes = ToMinutes(PlaytimeHours),
+        ManualPlaytime2WeeksMinutes = ActiveWindowMinutes
+    };
+
+    /// <summary>This form as a revision of a verdict already delivered.</summary>
+    public UpdateRatingRequest ToUpdateRequest() => new()
+    {
+        Score = ScorePoints,
+        Comment = Comment,
+        ManualPlaytimeMinutes = ToMinutes(PlaytimeHours),
+        ManualPlaytime2WeeksMinutes = ActiveWindowMinutes
+    };
+
+    /// <summary>A form that never offered the active-window field has nothing to say about it.</summary>
+    private int? ActiveWindowMinutes => ShowPlaytime2Weeks ? ToMinutes(Playtime2WeeksHours) : null;
+
+    private static int? ToMinutes(decimal? hours) => hours.HasValue ? (int)(hours.Value * 60) : null;
+
+    private static decimal? ToHours(int? minutes) => minutes.HasValue ? Math.Round(minutes.Value / 60m, 1) : null;
 
     /// <summary>
     /// Whether a title's active window - the stretch the Council gave it to be played - has begun.

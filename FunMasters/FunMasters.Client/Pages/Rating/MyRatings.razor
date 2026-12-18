@@ -5,7 +5,7 @@
 <PageTitle>My Ratings</PageTitle>
 
 <div class="m-5">
-    <Rater NeedsRating="@NeedsRating"/>
+    <VerdictDocket OnDelivered="ReloadRatingsAsync"/>
 
     @if (RatingsModel is { Count: > 0 })
     {
@@ -25,7 +25,6 @@
 
 @code {
     [PersistentState] public List<RatingModel>? RatingsModel { get; set; }
-    [PersistentState] public List<NeedRatingModel>? NeedsRating { get; set; }
 
     [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
@@ -40,8 +39,7 @@
             if (!authState.User.IsInRole("Member"))
                 return;
 
-            NeedsRating ??= (await RatingApi.GetUnratedSuggestionsAsync()).Select(s => new NeedRatingModel(s)).ToList();
-            RatingsModel ??= (await RatingApi.GetMyRatingsAsync()).Select(r => new RatingModel(r)).ToList();
+            RatingsModel ??= await LoadRatingsAsync();
         }
         catch (Exception)
         {
@@ -55,26 +53,13 @@
 
         try
         {
-            var request = new UpdateRatingRequest
-            {
-                Score = (int)(model.Form.Score * 10),
-                Comment = model.Form.Comment,
-                ManualPlaytimeMinutes = model.Form.PlaytimeHours.HasValue
-                    ? (int)(model.Form.PlaytimeHours.Value * 60)
-                    : null,
-                ManualPlaytime2WeeksMinutes = model.Form.ShowPlaytime2Weeks
-                                              && model.Form.Playtime2WeeksHours.HasValue
-                    ? (int)(model.Form.Playtime2WeeksHours.Value * 60)
-                    : null
-            };
-
-            var result = await RatingApi.UpdateRatingAsync(model.Rating.RatingId, request);
+            var result = await RatingApi.UpdateRatingAsync(model.Rating.RatingId, model.Form.ToUpdateRequest());
 
             if (result.Success)
             {
                 // Re-read rather than mirror the form: the server clamps some values (manual
                 // playtime can only increase), so the card must show what was actually stored.
-                RatingsModel = (await RatingApi.GetMyRatingsAsync()).Select(r => new RatingModel(r)).ToList();
+                await ReloadRatingsAsync();
             }
         }
         catch (Exception)
@@ -86,4 +71,10 @@
             model.Form.IsSubmitting = false;
         }
     }
+
+    private async Task<List<RatingModel>> LoadRatingsAsync() =>
+        (await RatingApi.GetMyRatingsAsync()).Select(r => new RatingModel(r)).ToList();
+
+    /// <summary>A verdict delivered from the panel above belongs in the list below at once.</summary>
+    private async Task ReloadRatingsAsync() => RatingsModel = await LoadRatingsAsync();
 }

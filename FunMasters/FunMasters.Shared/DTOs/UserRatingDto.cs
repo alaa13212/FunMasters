@@ -17,6 +17,7 @@ public class UserRatingDto
     public Guid SuggestionId { get; set; }
     public string Title { get; set; } = null!;
     public string? CoverImageUrl { get; set; }
+    public DateTime? ActiveAtUtc { get; set; }
     public DateTime? FinishedAtUtc { get; set; }
     public SuggestionStatus Status { get; set; }
 

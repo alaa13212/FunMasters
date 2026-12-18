@@ -1,0 +1,17 @@
+@using System.Globalization
+
+@* What a title leaves on the panel once its verdict is in, so delivering one is seen to work. *@
+<li class="flex items-center gap-3 rounded-box border border-success/40 bg-success/10 px-3.5 py-3">
+    <span class="grid place-items-center size-6 shrink-0 rounded-full bg-success text-success-content font-black"
+          aria-hidden="true">&#10003;</span>
+    <span class="flex-1 min-w-0 text-sm break-words">
+        Verdict on @Game.Title delivered:
+        <b class="text-success">@Verdict.Score.ToString("0.#", CultureInfo.InvariantCulture) @Verdict.GetRatingLabel()</b>
+    </span>
+    <a href="/game/@Game.Id" class="btn btn-ghost btn-sm">View</a>
+</li>
+
+@code {
+    [Parameter, EditorRequired] public SuggestionDto Game { get; set; } = null!;
+    [Parameter, EditorRequired] public ReviewFormModel Verdict { get; set; } = null!;
+}

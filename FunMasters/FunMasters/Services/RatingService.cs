@@ -14,25 +14,46 @@ public class RatingService(
     LucianGalade lucianGalade,
     IHttpContextAccessor httpContextAccessor) : IRatingApiService
 {
-    public async Task<List<SuggestionDto>> GetUnratedSuggestionsAsync()
+    public async Task<VerdictDocketDto> GetVerdictDocketAsync()
     {
         var userId = GetCurrentUserId();
         ApplicationUser user = (await db.Users.FindAsync(userId))!;
 
-        // Get all finished suggestions
-        var finishedSuggestions = await db.Suggestions
+        var unrated = await OffenceRules.TitlesOpenToJudge(db, user)
             .Include(s => s.SuggestedBy)
             .Include(s => s.Ratings)
-            .Where(s => s.Status == SuggestionStatus.Finished && s.FinishedAtUtc > user.RegistrationDateUtc)
+            .OrderByDescending(s => s.FinishedAtUtc)
             .ToListAsync();
 
-        // Filter to those the user hasn't rated
-        var unratedSuggestions = finishedSuggestions
-            .Where(s => s.Ratings.All(r => r.RaterId != userId))
-            .OrderByDescending(s => s.FinishedAtUtc)
-            .ToList();
+        if (unrated.Count == 0)
+            return new VerdictDocketDto();
 
-        return unratedSuggestions.Select(MapToDto).ToList();
+        var pool = await ReviewerPool.LoadAsync(db);
+        var switches = await VerdictReminders.Switches.LoadAsync(lucianGalade);
+        var now = FunMastersTime.UtcNow;
+
+        var entries = unrated.Select(game =>
+        {
+            var awaited = pool.AwaitedOn(game).Select(u => u.Id).ToHashSet();
+            var awaitsYou = awaited.Contains(userId);
+
+            return new DocketEntryDto
+            {
+                Game = MapToDto(game),
+                VerdictsAwaited = awaited.Count,
+                VerdictsDelivered = game.Ratings.Count(r => awaited.Contains(r.RaterId)),
+                AwaitsYou = awaitsYou,
+                NextReminderAtUtc = awaitsYou
+                    ? VerdictReminders.NextNamingUtc(game.FinishedAtUtc!.Value, now, switches)
+                    : null
+            };
+        }).ToList();
+
+        return new VerdictDocketDto
+        {
+            Entries = entries,
+            LucianRemarks = LucianRemarks.ForDocket(entries.Count)
+        };
     }
 
     public async Task<List<UserRatingDto>> GetMyRatingsAsync()
@@ -71,6 +92,7 @@ public class RatingService(
                 SuggestionId = r.SuggestionId,
                 Title = r.Suggestion?.Title ?? "",
                 CoverImageUrl = coverStorage.GetPublicUrl(r.SuggestionId),
+                ActiveAtUtc = r.Suggestion?.ActiveAtUtc,
                 FinishedAtUtc = r.Suggestion?.FinishedAtUtc,
                 Status = r.Suggestion?.Status ?? SuggestionStatus.Pending,
                 PlaytimeForeverMinutes = pt?.PlaytimeForeverMinutes,
@@ -201,14 +223,12 @@ public class RatingService(
         if (suggestion == null || suggestion.Status != SuggestionStatus.Finished)
             return;
 
-        var cutoff = OffenceRules.Cutoff(suggestion);
-        var eligibleMemberIds = await db.Users
-            .Where(u => u.CycleOrder > 0 && CouncilStatusRoles.MustReview.Contains(u.CouncilStatus) && u.RegistrationDateUtc <= cutoff)
-            .Select(u => u.Id)
-            .ToListAsync();
-
+        // Counted from the same pool as the panel's tally, so "all verdicts in" lands exactly when
+        // the tally fills.
         var raterIds = suggestion.Ratings.Select(r => r.RaterId).ToHashSet();
-        var unratedCount = eligibleMemberIds.Count(id => !raterIds.Contains(id));
+        var unratedCount = (await ReviewerPool.LoadAsync(db))
+            .AwaitedOn(suggestion)
+            .Count(u => !raterIds.Contains(u.Id));
 
         if (unratedCount > 0) return;
 

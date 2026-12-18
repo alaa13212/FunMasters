@@ -11,10 +11,10 @@ public static class RatingEndpoints
         var group = routes.MapGroup("/api/ratings")
             .DisableAntiforgery();
 
-        // GET /api/ratings/unrated
-        group.MapGet("/unrated", async (IRatingApiService service) =>
+        // GET /api/ratings/docket
+        group.MapGet("/docket", async (IRatingApiService service) =>
         {
-            var result = await service.GetUnratedSuggestionsAsync();
+            var result = await service.GetVerdictDocketAsync();
             return Results.Ok(result);
         }).RequireAuthorization();
 

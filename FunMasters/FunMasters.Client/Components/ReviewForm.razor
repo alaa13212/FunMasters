@@ -21,6 +21,10 @@
                    @onpointerdown="Engage" @onpointerup="Release" @onpointercancel="Release"
                    @onfocus="Engage" @onblur="Release"/>
         </div>
+        @if (!Model.HasScore)
+        {
+            <p class="fieldset-label">Drag the dial to choose a score.</p>
+        }
     </fieldset>
     <fieldset>
         <legend class="fieldset-legend">Comment</legend>
@@ -30,9 +34,6 @@
                   class="textarea min-h-24 w-full" placeholder="Your review"></textarea>
         <p class="text-xs mt-1 @CounterClass" aria-live="polite">@CounterText</p>
     </fieldset>
-    <div class="form-floating mb-3">
-        <label for="@("rate-comment-" + FormName)" class="form-label"></label>
-    </div>
     <fieldset class="fieldset">
         <legend class="fieldset-legend">Total Playtime</legend>
         <input type="number" @bind="Model.PlaytimeHours" @bind:event="oninput"
@@ -47,15 +48,18 @@
             <legend class="fieldset-legend">Playtime In The Active Window</legend>
             <input type="number" @bind="Model.Playtime2WeeksHours" @bind:event="oninput"
                    class="input w-full" min="0" step="0.1" placeholder="Optional"/>
-            <p class="fieldset-label">
-                Only the hours you played during the game's own active duration - the stretch between
-                its start and end dates. It is not "the last two weeks"; a game that concluded months ago
-                still reports what you played while it was before the Council.
-            </p>
+            <p class="fieldset-label">Only the hours you played @ActiveWindowText, not "the last two weeks".</p>
         </fieldset>
     }
-    <div>
-        <button type="submit" class="btn btn-lg btn-primary w-full mt-3" disabled="@Model.IsSubmitting">
+    <div class="flex gap-2 mt-3">
+        @if (OnCancel.HasDelegate)
+        {
+            <button type="button" class="btn btn-lg btn-ghost" disabled="@Model.IsSubmitting" @onclick="OnCancel">
+                @CancelLabel
+            </button>
+        }
+        @* A fresh dial reads "--" but sits at 10; submitting it untouched would deliver a 10 nobody chose. *@
+        <button type="submit" class="btn btn-lg btn-primary flex-1" disabled="@(Model.IsSubmitting || !Model.HasScore)">
             @if (Model.IsSubmitting)
             {
                 <span class="loading loading-spinner"></span>
@@ -70,6 +74,10 @@
     [Parameter, EditorRequired] public string FormName { get; set; } = null!;
     [Parameter] public string SubmitLabel { get; set; } = "Rate";
     [Parameter, EditorRequired] public EventCallback OnValidSubmit { get; set; }
+
+    /// <summary>When set, a button beside the submit one that leaves the form without saving.</summary>
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public string CancelLabel { get; set; } = "Cancel";
 
     private bool _active;
 
@@ -93,6 +101,14 @@
         < ReviewRules.LongReviewWords => "opacity-70",
         _ => "text-primary font-semibold"
     };
+
+    /// <summary>Its dates when known; an admin can create a title that never had any.</summary>
+    private string ActiveWindowText => Model is { ActiveFromUtc: { } from, ActiveToUtc: { } to }
+        ? $"between {Day(from)} and {Day(to)}"
+        : "while the title was before the Council";
+
+    private static string Day(DateTime utc) =>
+        (utc + FunMastersTime.UtcPlus3).ToString("d MMM", CultureInfo.InvariantCulture);
 
     private void Engage() => _active = true;
     private void Release() => _active = false;
