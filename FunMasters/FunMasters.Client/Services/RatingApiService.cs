@@ -6,10 +6,10 @@ namespace FunMasters.Client.Services;
 
 public class RatingApiService(HttpClient http) : IRatingApiService
 {
-    public async Task<List<SuggestionDto>> GetUnratedSuggestionsAsync()
+    public async Task<VerdictDocketDto> GetVerdictDocketAsync()
     {
-        return await http.GetFromJsonAsync<List<SuggestionDto>>("/api/ratings/unrated")
-            ?? [];
+        return await http.GetFromJsonAsync<VerdictDocketDto>("/api/ratings/docket")
+            ?? new VerdictDocketDto();
     }
 
     public async Task<List<UserRatingDto>> GetMyRatingsAsync()

@@ -249,11 +249,8 @@
 
         @if (_editingReview != null)
         {
-            @* The active window only means anything once the title has been before the Council. *@
             <EditReviewModal Rating="_editingReview"
-                             GameTitle="@Game.Suggestion.Title"
-                             ShowPlaytime2Weeks="@(Game.Suggestion.Status is SuggestionStatus.Active
-                                                                   or SuggestionStatus.Finished)"
+                             Game="Game.Suggestion"
                              OnSaved="ReviewSaved"
                              OnClosed="@(() => _editingReview = null)"/>
         }
@@ -372,10 +369,8 @@
 
                 _canRate = hasNoRatings && Game.Suggestion.Status is SuggestionStatus.Active or SuggestionStatus.Finished;
                 if (_canRate)
-                    _ratingRecord = new ReviewFormModel
-                    {
-                        ShowPlaytime2Weeks = ReviewFormModel.HasActiveWindow(Game.Suggestion.Status)
-                    };
+                    _ratingRecord = ReviewFormModel.ForTitle(
+                        Game.Suggestion.Status, Game.Suggestion.ActiveAtUtc, Game.Suggestion.FinishedAtUtc);
                 
                 StateHasChanged();
 
@@ -417,21 +412,7 @@
 
         try
         {
-            var request = new CreateRatingRequest
-            {
-                SuggestionId = Game.Suggestion.Id,
-                Score = (int)(_ratingRecord.Score * 10),
-                Comment = _ratingRecord.Comment,
-                ManualPlaytimeMinutes = _ratingRecord.PlaytimeHours.HasValue
-                    ? (int)(_ratingRecord.PlaytimeHours.Value * 60)
-                    : null,
-                ManualPlaytime2WeeksMinutes = _ratingRecord.ShowPlaytime2Weeks
-                                              && _ratingRecord.Playtime2WeeksHours.HasValue
-                    ? (int)(_ratingRecord.Playtime2WeeksHours.Value * 60)
-                    : null
-            };
-
-            var result = await RatingApi.CreateRatingAsync(request);
+            var result = await RatingApi.CreateRatingAsync(_ratingRecord.ToCreateRequest(Game.Suggestion.Id));
 
             if (result.Success)
             {

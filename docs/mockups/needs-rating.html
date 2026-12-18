@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Verdicts outstanding - mockup v2</title>
+<style>
+  .app {
+    /* fun-dark, from Styles/input.css */
+    --b1: oklch(14% 0 0); --b2: oklch(20% 0 0); --b3: oklch(26% 0 0);
+    --bc: oklch(97% 0 0); --p: oklch(76% 0.188 70.08); --pc: oklch(98% 0.022 95.277);
+    --er: oklch(64% 0.246 16.439); --su: oklch(69% 0.17 162.48); --se: oklch(62% 0.265 303.9);
+    --line: color-mix(in oklch, var(--bc) 10%, transparent);
+    --dim: color-mix(in oklch, var(--bc) 60%, transparent);
+    --faint: color-mix(in oklch, var(--bc) 40%, transparent);
+    background: var(--b1); color: var(--bc);
+    border-radius: var(--radius, 12px); padding: 16px;
+    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .app * { box-sizing: border-box; }
+  .app [hidden] { display: none !important; }
+  button, input, textarea { font: inherit; color: inherit; }
+
+  /* ── panel header ── */
+  .head { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
+  .head h2 { margin: 0; font-size: 20px; font-weight: 700; }
+  .count { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px;
+    border-radius: 999px; background: var(--p); color: oklch(20% 0 0); font-weight: 800; font-size: 13px; }
+  .grow { flex: 1; }
+  .quiet { color: var(--dim); text-decoration: none; font-size: 13px; }
+  .quiet:hover { color: var(--bc); }
+  .remark { margin: 0 0 14px; padding: 9px 12px; border-inline-start: 3px solid var(--se);
+    background: color-mix(in oklch, var(--se) 8%, transparent); border-radius: 0 10px 10px 0;
+    font-style: italic; color: color-mix(in oklch, var(--bc) 85%, transparent); }
+  .remark cite { display: block; font-style: normal; font-size: 12px; color: var(--dim); margin-top: 2px; }
+
+  /* ── docket rows ── */
+  .docket { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .item { background: var(--b2); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .item.open { border-color: color-mix(in oklch, var(--p) 50%, transparent); }
+  .row { all: unset; box-sizing: border-box; width: 100%; display: grid; cursor: pointer;
+    grid-template-columns: 52px 1fr auto 18px; align-items: center; gap: 14px; padding: 10px 14px 10px 10px; }
+  .row:hover { background: color-mix(in oklch, var(--bc) 3%, transparent); }
+  .row:focus-visible { outline: 2px solid var(--p); outline-offset: -2px; border-radius: 16px; }
+  .thumb { width: 52px; height: 70px; border-radius: 8px; object-fit: cover; background: var(--b3); display: block; }
+  .t-title { font-size: 16px; font-weight: 650; color: var(--p); line-height: 1.2; }
+  .t-by { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--dim); margin-top: 3px; }
+  .t-by img { width: 16px; height: 16px; border-radius: 5px; object-fit: cover; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .chip { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: color-mix(in oklch, var(--bc) 7%, transparent); color: color-mix(in oklch, var(--bc) 75%, transparent); }
+  .chip.warn { background: color-mix(in oklch, var(--p) 16%, transparent); color: var(--p); }
+  .chip.err { background: color-mix(in oklch, var(--er) 18%, transparent); color: oklch(78% 0.15 16); }
+  .tally { text-align: end; }
+  .dots { display: flex; gap: 4px; justify-content: flex-end; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--su); }
+  .dot.no { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--bc) 25%, transparent); }
+  .dot.you { background: transparent; box-shadow: inset 0 0 0 2px var(--p); }
+  .tally small { display: block; font-size: 11.5px; color: var(--dim); margin-top: 5px; white-space: nowrap; }
+  .chev { width: 18px; height: 18px; color: var(--dim); transition: transform .2s; }
+  .item.open .chev { transform: rotate(180deg); color: var(--p); }
+
+  /* ── composer ── */
+  .composer { display: none; padding: 2px 16px 16px; border-top: 1px solid var(--line); }
+  .item.open .composer { display: block; }
+  .field { margin-top: 12px; }
+  .lbl { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; min-height: 30px; }
+  .lbl > span:first-child { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+  .opt { font-size: 11px; color: var(--faint); }
+
+  /* The verdict dial, unchanged: copied from Styles/input.css */
+  .fm-range { --fm-pct: 0; --fm-thumb: 2rem; --fm-thumb-active: 4rem;
+    position: relative; display: flex; align-items: center; height: var(--fm-thumb-active); width: 100%; }
+  .fm-range-track { position: absolute; inset-inline: 0; height: .3rem; border-radius: 999px; background: var(--b3); overflow: hidden; }
+  .fm-range-fill { height: 100%; width: calc(var(--fm-pct) * 1%); border-radius: 999px; background: var(--p); }
+  .fm-range input[type="range"] { position: absolute; inset-inline: 0; width: 100%; height: var(--fm-thumb-active); margin: 0;
+    opacity: 0; cursor: grab; z-index: 2; -webkit-appearance: none; appearance: none; background: transparent; }
+  .fm-range input[type="range"]:active { cursor: grabbing; }
+  .fm-range input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: var(--fm-thumb); height: var(--fm-thumb); border-radius: 50%; }
+  .fm-range input[type="range"]::-moz-range-thumb { width: var(--fm-thumb); height: var(--fm-thumb); border: 0; border-radius: 50%; }
+  .fm-range-thumb { position: absolute; top: 50%;
+    left: calc(var(--fm-pct) * 1% + (50 - var(--fm-pct)) * var(--fm-thumb) / 100);
+    transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; justify-content: center;
+    width: var(--fm-thumb); height: var(--fm-thumb); border-radius: 50%; background: var(--p); color: var(--pc);
+    font-weight: 700; font-size: .75rem; line-height: 1; pointer-events: none; z-index: 3; box-shadow: 0 1px 3px rgb(0 0 0 / .4);
+    transition: width 140ms ease, height 140ms ease, font-size 140ms ease, box-shadow 140ms ease; }
+  .fm-range.is-active .fm-range-thumb { width: var(--fm-thumb-active); height: var(--fm-thumb-active); font-size: 1.15rem; box-shadow: 0 5px 14px rgb(0 0 0 / .45); }
+  .fm-range.is-active .fm-range-thumb::before { content: ""; position: absolute; inset: 5%; border-radius: 50%;
+    background: radial-gradient(circle at 32% 24%, rgb(255 255 255 / .38), rgb(255 255 255 / .07) 38%, transparent 58%),
+                linear-gradient(to bottom, rgb(255 255 255 / .14), transparent 50%); }
+  .fm-range-value { position: relative; z-index: 1; }
+  .fm-range-word { position: relative; z-index: 1; height: 0; opacity: 0; overflow: hidden; max-width: 92%;
+    font-size: .7rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; transition: opacity 120ms ease; }
+  .fm-range.is-active .fm-range-word { height: auto; opacity: .9; margin-top: .15rem; }
+
+  /* review editor */
+  .tabs { display: inline-flex; background: var(--b1); border-radius: 9px; padding: 3px; gap: 2px; }
+  .tab { all: unset; cursor: pointer; font-size: 12.5px; font-weight: 600; padding: 3px 11px; border-radius: 7px; color: var(--dim); }
+  .tab.on { background: var(--b3); color: var(--bc); }
+  .tools { display: flex; gap: 1px; margin-inline-start: auto; }
+  .tool { all: unset; cursor: pointer; min-width: 28px; height: 26px; padding: 0 4px; box-sizing: border-box; display: grid; place-items: center;
+    border-radius: 7px; color: var(--dim); font-size: 13px; }
+  .tool:hover { background: var(--b1); color: var(--bc); }
+  .tools.off .tool { opacity: .3; pointer-events: none; }
+  .editor { border: 1px solid var(--line); border-radius: 10px; background: var(--b1); }
+  .editor:focus-within { border-color: color-mix(in oklch, var(--p) 55%, transparent); }
+  .editor textarea { display: block; width: 100%; min-height: 190px; resize: vertical; border: 0; outline: 0; background: transparent;
+    padding: 10px 12px; line-height: 1.5; font: 13px/1.55 ui-monospace, Consolas, monospace; }
+  .editor .pv { padding: 10px 14px; min-height: 190px; }
+  .efoot { display: flex; justify-content: space-between; gap: 12px; padding: 6px 12px; border-top: 1px solid var(--line); font-size: 11.5px; }
+  .counter.err { color: var(--er); font-weight: 600; } .counter.ok { color: var(--dim); } .counter.long { color: var(--p); font-weight: 600; }
+  .mdhint { color: var(--faint); }
+
+  /* playtime: plain optional fields, as today */
+  .pt { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .pt label { display: block; }
+  .pt .k { display: block; font-size: 12px; color: var(--dim); margin-bottom: 4px; }
+  .pt .in { display: flex; align-items: center; gap: 6px; background: var(--b1); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; height: 38px; }
+  .pt .in:focus-within { border-color: color-mix(in oklch, var(--p) 55%, transparent); }
+  .pt input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; }
+  .pt input::placeholder { color: var(--faint); }
+  .pt .in span { color: var(--faint); font-size: 12px; }
+
+  .actions { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+  .need { font-size: 12px; color: var(--dim); }
+  .btn { all: unset; cursor: pointer; padding: 9px 16px; border-radius: 10px; font-weight: 700; font-size: 14px; }
+  .btn.ghost { color: var(--dim); } .btn.ghost:hover { background: var(--b3); color: var(--bc); }
+  .btn.pri { background: var(--p); color: oklch(18% 0 0); margin-inline-start: auto; }
+  .btn.pri[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+
+  .done { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+  .item.delivered .row, .item.delivered .composer { display: none; }
+  .item.delivered { border-color: color-mix(in oklch, var(--su) 45%, transparent); background: color-mix(in oklch, var(--su) 7%, var(--b2)); }
+  .done .tick { width: 26px; height: 26px; border-radius: 50%; background: var(--su); color: oklch(18% 0 0); display: grid; place-items: center; font-weight: 900; }
+  .done .grow { font-size: 13.5px; } .done .grow b { color: var(--su); }
+
+  /* ── Proposed review typography (would live in input.css as .fm-md) ── */
+  .fm-md { line-height: 1.6; overflow-wrap: anywhere; }
+  .fm-md > :first-child { margin-top: 0 !important; }
+  .fm-md > :last-child { margin-bottom: 0 !important; }
+  .fm-md p, .fm-md ul, .fm-md ol, .fm-md blockquote { margin: 0 0 .7em; }
+  .fm-md h3, .fm-md h4, .fm-md h5 { margin: 1.1em 0 .35em; line-height: 1.25; }
+  .fm-md .md-h1 { font-size: 1.15rem; font-weight: 800; color: var(--p); padding-bottom: .25em; border-bottom: 1px solid var(--line); }
+  .fm-md .md-h2 { font-size: 1rem; font-weight: 700; }
+  .fm-md .md-h3 { font-size: .72rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--dim); }
+  .fm-md ul { list-style: none; padding-inline-start: 1.1em; }
+  .fm-md ul > li::before { content: "\25AA"; color: var(--p); display: inline-block; width: 1.1em; margin-inline-start: -1.1em; }
+  .fm-md ol { padding-inline-start: 1.4em; }
+  .fm-md ol > li::marker { color: var(--p); font-weight: 700; }
+  .fm-md li + li { margin-top: .2em; }
+  .fm-md blockquote { padding: .15em 0 .15em .85em; border-inline-start: 3px solid var(--se); color: color-mix(in oklch, var(--bc) 78%, transparent); font-style: italic; }
+  .fm-md strong { font-weight: 700; color: var(--bc); }
+  .fm-md a { color: var(--p); text-decoration: underline; text-underline-offset: 2px; }
+  .fm-md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+  .fm-md .md-spoiler { border-radius: 4px; padding: 0 .2em; cursor: pointer; color: transparent;
+    background: color-mix(in oklch, var(--bc) 22%, transparent); text-shadow: none; user-select: none; }
+  .fm-md .md-spoiler.shown { color: inherit; background: color-mix(in oklch, var(--bc) 8%, transparent); user-select: auto; }
+
+  /* ── study section ── */
+  .study { margin-top: 26px; }
+  .study h2 { margin: 0 0 4px; font-size: 18px; }
+  .study > p { margin: 0 0 12px; color: var(--dim); font-size: 13px; }
+  .pair { display: grid; grid-template-columns: 1fr 1.15fr; gap: 12px; }
+  .pane { background: var(--b2); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .pane-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .raw { margin: 0; padding: 10px 12px; font: 12px/1.6 ui-monospace, Consolas, monospace; color: color-mix(in oklch, var(--bc) 85%, transparent); white-space: pre-wrap; }
+  .raw .m { color: var(--p); }
+  .gp { display: flex; gap: 10px; padding: 12px; }
+  .gp-av { width: 54px; height: 54px; border-radius: 16px; object-fit: cover; flex-shrink: 0; }
+  .gp-name { font-size: 16px; text-decoration: underline; }
+  .stars { position: relative; display: inline-block; color: oklch(75% 0.183 55.934); font-size: 20px; line-height: 1; letter-spacing: 1px; }
+  .stars .bg { opacity: .5; } .stars .fg { position: absolute; inset: 0 auto 0 0; overflow: hidden; white-space: nowrap; }
+  .gp-pt { font-size: 12.5px; color: var(--dim); margin: 4px 0; }
+  .gp-score { font-size: 13.5px; margin-bottom: 6px; }
+
+  .rules { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 12.5px; background: var(--b2); border-radius: 14px; overflow: hidden; }
+  .rules th { text-align: start; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--faint); font-weight: 700; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .rules td { padding: 7px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .rules tr:last-child td { border-bottom: 0; }
+  .rules td:first-child { font: 12px ui-monospace, Consolas, monospace; color: var(--p); white-space: nowrap; }
+  .rules td:last-child { color: var(--dim); }
+  .rules .fm-md .md-h1, .rules .fm-md .md-h2, .rules .fm-md .md-h3 { margin: 0; }
+  .rules .fm-md .md-h1 { border: 0; padding: 0; }
+
+  @media (max-width: 560px) {
+    .row { grid-template-columns: 44px 1fr 18px; gap: 10px; }
+    .thumb { width: 44px; height: 60px; grid-row: span 2; }
+    .tally { grid-column: 2; grid-row: 2; display: flex; align-items: center; gap: 8px; text-align: start; }
+    .tally small { margin: 0; }
+    .chev { grid-column: 3; grid-row: 1; }
+    .tools .tool.x { display: none; }
+    .mdhint { display: none; }
+    .pt, .pair { grid-template-columns: 1fr; }
+    .rules td:last-child { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="head">
+    <h2>Verdicts outstanding</h2><span class="count" id="count">3</span>
+    <span class="grow"></span>
+    <a class="quiet" href="#">My verdicts &rarr;</a>
+  </div>
+  <p class="remark">The Council notes with... interest... that three titles still await your judgment.
+    <cite>Lucian Galade, Chief of Staff</cite></p>
+
+  <ol class="docket">
+    <li class="item" data-title="Sol Cesto" data-window="8 Nov - 15 Nov">
+      <button class="row" aria-expanded="false">
+        <img class="thumb" src="https://fun.trobbio.party/uploads/gamecovers/47024f9106be4f60a3fbb0947513331b?639197341869991154" alt="">
+        <div>
+          <div class="t-title">Sol Cesto</div>
+          <div class="t-by"><img src="https://fun.trobbio.party/uploads/avatars/12886b68258045cfa13be1de87b5c9f8?639057946108969969" alt="">Combat Wombat</div>
+          <div class="chips"><span class="chip">Ended 2 days ago</span><span class="chip warn">Lucian names you tomorrow</span></div>
+        </div>
+        <div class="tally"><div class="dots"><i class="dot"></i><i class="dot you"></i><i class="dot no"></i><i class="dot no"></i><i class="dot no"></i><i class="dot no"></i><i class="dot no"></i></div><small>1 of 7 verdicts in</small></div>
+        <svg class="chev" viewBox="0 0 16 16" fill="currentColor"><path d="M1.6 5.1a.6.6 0 0 1 .85 0L8 10.65l5.55-5.55a.6.6 0 1 1 .85.85l-6 6a.6.6 0 0 1-.85 0l-6-6a.6.6 0 0 1 0-.85"/></svg>
+      </button>
+
+      <div class="composer">
+        <div class="field">
+          <div class="lbl"><span>Score</span></div>
+          <div class="fm-range" style="--fm-pct:100">
+            <div class="fm-range-track"><div class="fm-range-fill"></div></div>
+            <div class="fm-range-thumb"><span class="fm-range-value">--</span><span class="fm-range-word"></span></div>
+            <input type="range" min="0.1" max="10" step="0.1" value="10" aria-label="Score">
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="lbl">
+            <span>Review</span>
+            <div class="tabs"><button class="tab on" data-tab="write">Write</button><button class="tab" data-tab="preview">Preview</button></div>
+            <div class="tools">
+              <button class="tool" title="Heading" data-line="# "><b>H</b></button>
+              <button class="tool" title="Bold" data-wrap="**"><b>B</b></button>
+              <button class="tool" title="Italic" data-wrap="*"><i>I</i></button>
+              <button class="tool" title="List" data-line="- ">&#8226;</button>
+              <button class="tool x" title="Numbered list" data-line="1. ">1.</button>
+              <button class="tool x" title="Quote" data-line="> ">&#10077;</button>
+              <button class="tool x" title="Spoiler" data-wrap="||">&#9618;</button>
+            </div>
+          </div>
+          <div class="editor">
+            <textarea placeholder="Your review">A captivating little roguelike that proves a simple loop can still make real decisions.
+
+# The Good
+- **Gorgeous art**, every floor looks hand drawn
+- Full of secrets ||the moon floor is real||
+
+# The Bad
+- Runs out of surprises after a few hours</textarea>
+            <div class="pv fm-md" hidden></div>
+            <div class="efoot"><span class="counter ok"></span><span class="mdhint">Markdown: # heading, **bold**, - list, ||spoiler||</span></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="lbl"><span>Playtime</span><span class="opt">optional</span></div>
+          <div class="pt">
+            <label><span class="k">Total playtime</span><span class="in"><input inputmode="decimal" placeholder="Every hour, ever"><span>hours</span></span></label>
+            <label><span class="k win">While it was active, 8 Nov - 15 Nov</span><span class="in"><input inputmode="decimal" placeholder="Only in those dates"><span>hours</span></span></label>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="btn ghost" data-close>Not now</button>
+          <span class="need"></span>
+          <button class="btn pri" aria-disabled="true">Rate</button>
+        </div>
+      </div>
+    </li>
+
+    <li class="item" data-title="Oxygen Not Included" data-window="25 Oct - 8 Nov">
+      <button class="row" aria-expanded="false">
+        <img class="thumb" src="https://fun.trobbio.party/uploads/gamecovers/6a171b3a360e4abb9fd38726bf4565e8?639024269582646323" alt="">
+        <div>
+          <div class="t-title">Oxygen Not Included</div>
+          <div class="t-by"><img src="https://fun.trobbio.party/uploads/avatars/a6aefab7c67a49a9a0ac0615f4870aa8?638982304097787693" alt="">Kingtoot</div>
+          <div class="chips"><span class="chip">Ended 9 days ago</span><span class="chip err">Yours is the last verdict</span></div>
+        </div>
+        <div class="tally"><div class="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot you"></i></div><small>6 of 7 verdicts in</small></div>
+        <svg class="chev" viewBox="0 0 16 16" fill="currentColor"><path d="M1.6 5.1a.6.6 0 0 1 .85 0L8 10.65l5.55-5.55a.6.6 0 1 1 .85.85l-6 6a.6.6 0 0 1-.85 0l-6-6a.6.6 0 0 1 0-.85"/></svg>
+      </button>
+    </li>
+
+    <li class="item" data-title="Big Ambitions" data-window="11 Oct - 25 Oct">
+      <button class="row" aria-expanded="false">
+        <img class="thumb" src="https://fun.trobbio.party/uploads/gamecovers/73dce211bc294b76871f98032bddd895?638991323864115273" alt="">
+        <div>
+          <div class="t-title">Big Ambitions</div>
+          <div class="t-by"><img src="https://fun.trobbio.party/uploads/avatars/183001228c3f48a78a49c435ea4f2f5a?638982307623263656" alt="">Shadow Shark</div>
+          <div class="chips"><span class="chip">Ended 23 days ago</span></div>
+        </div>
+        <div class="tally"><div class="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i><i class="dot you"></i><i class="dot no"></i></div><small>5 of 7 verdicts in</small></div>
+        <svg class="chev" viewBox="0 0 16 16" fill="currentColor"><path d="M1.6 5.1a.6.6 0 0 1 .85 0L8 10.65l5.55-5.55a.6.6 0 1 1 .85.85l-6 6a.6.6 0 0 1-.85 0l-6-6a.6.6 0 0 1 0-.85"/></svg>
+      </button>
+    </li>
+  </ol>
+
+  <section class="study">
+    <h2>Study: a review written in Markdown</h2>
+    <p>The same text, as the member types it and as the Council reads it on the game page.</p>
+    <div class="pair">
+      <div class="pane">
+        <div class="pane-h">Typed</div>
+        <pre class="raw" id="raw"></pre>
+      </div>
+      <div class="pane">
+        <div class="pane-h">Read on the game page</div>
+        <div class="gp">
+          <img class="gp-av" src="https://fun.trobbio.party/uploads/avatars/4700abbf5f604001945008b0508a9b51?638982305820206177" alt="">
+          <div style="min-width:0">
+            <div class="gp-name">Abbad</div>
+            <span class="stars"><span class="bg">&#9733;&#9733;&#9733;&#9733;&#9733;</span><span class="fg" style="width:84%">&#9733;&#9733;&#9733;&#9733;&#9733;</span></span>
+            <div class="gp-pt">&#9719; 6.2 hrs total</div>
+            <div class="gp-score">8.4/10 Great.</div>
+            <div class="fm-md" id="rendered"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <table class="rules">
+      <tr><th>Typed</th><th>Shows as</th><th>Rule</th></tr>
+      <tr><td># The Good</td><td class="fm-md"><h3 class="md-h1">The Good</h3></td><td>The biggest a review gets. An h3 on the page, so the game title stays the h1.</td></tr>
+      <tr><td>## Bosses</td><td class="fm-md"><h4 class="md-h2">Bosses</h4></td><td>Sub-heading.</td></tr>
+      <tr><td>### Verdict</td><td class="fm-md"><h5 class="md-h3">Verdict</h5></td><td>Small label. #### and deeper look the same.</td></tr>
+      <tr><td>**bold** *italic*</td><td class="fm-md"><strong>bold</strong> <em>italic</em></td><td></td></tr>
+      <tr><td>- item / 1. item</td><td class="fm-md"><ul style="margin:0"><li>item</li></ul></td><td>Bullets use Lucian's square.</td></tr>
+      <tr><td>&gt; quote</td><td class="fm-md"><blockquote style="margin:0">quote</blockquote></td><td></td></tr>
+      <tr><td>||the ending||</td><td class="fm-md"><span class="md-spoiler">the ending</span></td><td>Click to reveal.</td></tr>
+      <tr><td>[Steam](https://...)</td><td class="fm-md"><a href="#">Steam</a></td><td>http and https only; opens in a new tab.</td></tr>
+      <tr><td>#hashtag</td><td>#hashtag</td><td>No space after #, so it stays text.</td></tr>
+      <tr><td>&lt;b&gt;html&lt;/b&gt;</td><td>&lt;b&gt;html&lt;/b&gt;</td><td>Shown exactly as typed, never run.</td></tr>
+    </table>
+  </section>
+</div>
+
+<script>
+  const LABELS = [[100,'Perfect'],[90,'Superb'],[80,'Great'],[70,'Good'],[60,'Decent'],[50,'Average'],[40,'Poor'],[30,'Bad'],[20,'Terrible'],[10,'Abysmal'],[0,'WTF']];
+  const label = s => LABELS.find(([m]) => Math.round(s * 10) >= m)[1];
+  const fmt = v => (+v).toFixed(1).replace(/\.0$/, '');
+  const words = t => (t.trim() ? t.trim().split(/\s+/).length : 0);
+  const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  // A small stand-in for the real renderer, enough to show the rules in the table.
+  function inline(s) {
+    return esc(s)
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener nofollow">$1</a>')
+      .replace(/\|\|(.+?)\|\|/g, '<span class="md-spoiler">$1</span>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, '$1<em>$2</em>');
+  }
+  function md(src) {
+    const out = []; let para = [], list = null, quote = [];
+    const fPara = () => { if (para.length) { out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; } };
+    const fList = () => { if (list) { out.push(`<${list.tag}>` + list.items.map(i => '<li>' + inline(i) + '</li>').join('') + `</${list.tag}>`); list = null; } };
+    const fQuote = () => { if (quote.length) { out.push('<blockquote>' + quote.map(inline).join('<br>') + '</blockquote>'); quote = []; } };
+    const flush = () => { fPara(); fList(); fQuote(); };
+    for (const line of src.replace(/\r/g, '').split('\n')) {
+      let m;
+      if ((m = line.match(/^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/))) {
+        flush(); const n = Math.min(m[1].length, 3);
+        out.push(`<h${n + 2} class="md-h${n}">${inline(m[2])}</h${n + 2}>`);
+      }
+      else if ((m = line.match(/^\s*[-*+]\s+(.*)$/))) { fPara(); fQuote(); if (list?.tag !== 'ul') { fList(); list = { tag: 'ul', items: [] }; } list.items.push(m[1]); }
+      else if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) { fPara(); fQuote(); if (list?.tag !== 'ol') { fList(); list = { tag: 'ol', items: [] }; } list.items.push(m[1]); }
+      else if ((m = line.match(/^\s*>\s?(.*)$/))) { fPara(); fList(); quote.push(m[1]); }
+      else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); out.push('<hr>'); }
+      else if (!line.trim()) flush();
+      else { fList(); fQuote(); para.push(line); }
+    }
+    flush(); return out.join('');
+  }
+  document.addEventListener('click', e => { const s = e.target.closest('.md-spoiler'); if (s) s.classList.toggle('shown'); });
+
+  // Study sample
+  const SAMPLE = `An overwhelmingly rich roguelike, recognisable first by its art.
+
+# The Good
+- **Gorgeous art**, every floor looks hand drawn
+- A soundtrack worth keeping
+- Full of secrets ||the moon floor is real||
+
+# The Bad
+- Runs out of surprises after a few hours
+- Runs feel *samey* once you know the dice
+
+### Verdict
+> A simple loop that still makes real decisions.
+
+Worth it on sale: [Steam page](https://store.steampowered.com/)`;
+  document.getElementById('raw').innerHTML = esc(SAMPLE)
+    .replace(/^(#{1,6} |- |&gt; )/gm, '<span class="m">$1</span>')
+    .replace(/(\*\*|\|\||\*)/g, '<span class="m">$1</span>');
+  document.getElementById('rendered').innerHTML = md(SAMPLE);
+
+  // Composer
+  const docket = document.querySelector('.docket');
+  const composer = document.querySelector('.composer');
+  const dial = composer.querySelector('.fm-range'), range = dial.querySelector('input');
+  const ta = composer.querySelector('textarea'), pv = composer.querySelector('.pv');
+  const tools = composer.querySelector('.tools'), counter = composer.querySelector('.counter');
+  const btn = composer.querySelector('.btn.pri'), need = composer.querySelector('.need');
+  // Every row starts closed; the composer begins parked in the first one, holding the demo review.
+  let scored = false, current = docket.querySelector('.item');
+
+  function refresh() {
+    const n = words(ta.value);
+    counter.className = 'counter ' + (n < 3 ? 'err' : n < 150 ? 'ok' : 'long');
+    counter.textContent = n < 3 ? `${n} word${n === 1 ? '' : 's'}. The Council considers fewer than 3 words lacking substance.`
+      : n < 150 ? `${n} words. ${150 - n} more and Lucian takes notice.` : `${n} words. Lucian will bring this review to the Council's attention.`;
+    const ready = scored;
+    btn.setAttribute('aria-disabled', String(!ready));
+    need.textContent = ready ? '' : 'Pick a score first';
+    if (!pv.hidden) pv.innerHTML = md(ta.value) || '<p style="opacity:.5">Nothing to preview.</p>';
+  }
+  function setScore(v) {
+    scored = true;
+    dial.style.setProperty('--fm-pct', ((v - 0.1) / 9.9 * 100).toFixed(2));
+    dial.querySelector('.fm-range-value').textContent = fmt(v);
+    dial.querySelector('.fm-range-word').textContent = label(v);
+    refresh();
+  }
+  range.addEventListener('input', () => setScore(+range.value));
+  const engage = () => dial.classList.add('is-active'), release = () => dial.classList.remove('is-active');
+  range.addEventListener('pointerdown', engage); range.addEventListener('pointerup', release);
+  range.addEventListener('pointercancel', release); range.addEventListener('focus', engage); range.addEventListener('blur', release);
+  ta.addEventListener('input', refresh);
+
+  function showTab(name) {
+    const preview = name === 'preview';
+    composer.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === name));
+    ta.hidden = preview; pv.hidden = !preview; tools.classList.toggle('off', preview);
+    refresh();
+    if (!preview) ta.focus();
+  }
+  composer.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => showTab(t.dataset.tab)));
+  tools.querySelectorAll('.tool').forEach(b => b.addEventListener('click', () => {
+    const s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
+    if (b.dataset.wrap) {
+      const w = b.dataset.wrap;
+      ta.value = v.slice(0, s) + w + v.slice(s, e) + w + v.slice(e);
+      ta.setSelectionRange(s + w.length, e + w.length);
+    } else {
+      const ls = v.lastIndexOf('\n', s - 1) + 1;
+      ta.value = v.slice(0, ls) + b.dataset.line + v.slice(ls);
+      ta.setSelectionRange(s + b.dataset.line.length, e + b.dataset.line.length);
+    }
+    ta.focus(); refresh();
+  }));
+
+  function reset(item) {
+    scored = false;
+    dial.style.setProperty('--fm-pct', 100);
+    range.value = 10;
+    dial.querySelector('.fm-range-value').textContent = '--';
+    dial.querySelector('.fm-range-word').textContent = '';
+    ta.value = '';
+    composer.querySelectorAll('.pt input').forEach(i => i.value = '');
+    composer.querySelector('.win').textContent = 'While it was active, ' + item.dataset.window;
+    showTab('write');
+  }
+  function open(item) {
+    docket.querySelectorAll('.item').forEach(i => {
+      i.classList.toggle('open', i === item);
+      i.querySelector('.row').setAttribute('aria-expanded', String(i === item));
+    });
+    if (current !== item) { item.appendChild(composer); reset(item); current = item; }
+  }
+  docket.querySelectorAll('.item').forEach(item => item.querySelector('.row').addEventListener('click', () =>
+    item.classList.contains('open') ? item.classList.remove('open') : open(item)));
+  composer.querySelector('[data-close]').addEventListener('click', () => current.classList.remove('open'));
+
+  btn.addEventListener('click', () => {
+    if (btn.getAttribute('aria-disabled') === 'true') return;
+    const item = current, v = +range.value;
+    item.classList.remove('open'); item.classList.add('delivered');
+    const d = document.createElement('div'); d.className = 'done';
+    d.innerHTML = `<span class="tick">&#10003;</span><span class="grow">Verdict on <b>${esc(item.dataset.title)}</b> delivered: <b>${fmt(v)} ${label(v)}</b></span><a class="quiet" href="#">Edit</a>`;
+    item.appendChild(d);
+    document.getElementById('count').textContent = docket.querySelectorAll('.item:not(.delivered)').length;
+  });
+
+  range.value = 8.4; setScore(8.4);
+</script>
+</body>
+</html>

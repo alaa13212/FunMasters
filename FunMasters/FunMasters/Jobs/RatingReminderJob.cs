@@ -19,9 +19,9 @@ public class RatingReminderJob : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Align to 9 AM UTC+3 (6 AM UTC)
+        // Align to the reminder morning, 9 AM UTC+3
         var now = DateTime.UtcNow;
-        var target = now.Date.AddHours(6);
+        var target = now.Date + VerdictReminders.MorningUtc;
         if (now >= target) target = target.AddDays(1);
         var delay = target - now;
         await Task.Delay(delay, stoppingToken);
@@ -50,8 +50,8 @@ public class RatingReminderJob : BackgroundService
         var lucian = scope.ServiceProvider.GetRequiredService<LucianGalade>();
 
         DateTime now = FunMastersTime.UtcNow;
-        DateTime threeDaysAgo = now.AddDays(-3);
-        DateTime tooOld = now - CycleService.SettlementPeriod;
+        DateTime firstReminderCutoff = now.AddDays(-VerdictReminders.FirstDay);
+        DateTime tooOld = now - VerdictReminders.Window;
 
         // The window is narrower than a deliberation period, so only the title that concluded most
         // recently is ever chased — older ones fall out of it on their own.
@@ -59,12 +59,11 @@ public class RatingReminderJob : BackgroundService
             .Include(s => s.Ratings)
             .ThenInclude(r => r.Rater)
             .Include(s => s.SuggestedBy)
-            .Where(s => s.Status == SuggestionStatus.Finished && s.FinishedAtUtc <= threeDaysAgo && s.FinishedAtUtc >= tooOld)
+            .Where(s => s.Status == SuggestionStatus.Finished && s.FinishedAtUtc <= firstReminderCutoff && s.FinishedAtUtc >= tooOld)
             .ToListAsync(stoppingToken);
 
-        var allActiveMembers = await db.Users
-            .Where(u => u.CycleOrder > 0 && CouncilStatusRoles.MustReview.Contains(u.CouncilStatus))
-            .ToListAsync(stoppingToken);
+        var pool = await ReviewerPool.LoadAsync(db, stoppingToken);
+        var switches = await VerdictReminders.Switches.LoadAsync(lucian);
 
         foreach (var game in finishedGames)
         {
@@ -72,15 +71,10 @@ public class RatingReminderJob : BackgroundService
 
             var daysSinceFinish = (int)(now - game.FinishedAtUtc!.Value).TotalDays;
 
-            // Only remind at day 3, 5, and then every 5 days after
-            if (daysSinceFinish != 3 && daysSinceFinish != 5 && daysSinceFinish % 5 != 0)
+            if (!VerdictReminders.IsReminderDay(daysSinceFinish))
                 continue;
 
-            // Exclude members who registered after the game was active
-            var cutoff = OffenceRules.Cutoff(game);
-            var eligibleMembers = allActiveMembers
-                .Where(u => OffenceRules.OwesVerdict(u, cutoff))
-                .ToList();
+            var eligibleMembers = pool.AwaitedOn(game);
             var eligibleIds = eligibleMembers.Select(u => u.Id).ToHashSet();
 
             var raterIds = game.Ratings.Select(r => r.RaterId).ToHashSet();
@@ -88,7 +82,7 @@ public class RatingReminderJob : BackgroundService
 
             // Two days before the Writer of the title is named, one message chases both verdicts and
             // gems, and takes the place of that day's rating reminder.
-            if (daysSinceFinish == LucianTriggers.GemReminderDays && await lucian.IsEnabledAsync(LucianTriggers.GemReminder))
+            if (VerdictReminders.UsesGemReminder(daysSinceFinish, switches))
             {
                 var unratedNames = unratedMembers
                     .Select(id => eligibleMembers.First(u => u.Id == id).UserName ?? "Unknown")

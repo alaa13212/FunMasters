@@ -49,6 +49,17 @@ public static class OffenceRules
                                   && (s.ActiveAtUtc != null || s.FinishedAtUtc != null));
 
     /// <summary>
+    /// The concluded titles a member may still judge: every one that finished after they joined and
+    /// that they have not rated. Wider than the titles Lucian waits on them for (see
+    /// <see cref="ReviewerPool"/>) on purpose: a member who joined while a title was before the
+    /// Council may judge it, but nobody is waiting on them to.
+    /// </summary>
+    public static IQueryable<Suggestion> TitlesOpenToJudge(ApplicationDbContext db, ApplicationUser member) =>
+        db.Suggestions.Where(s => s.Status == SuggestionStatus.Finished
+                                  && s.FinishedAtUtc > member.RegistrationDateUtc
+                                  && s.Ratings.All(r => r.RaterId != member.Id));
+
+    /// <summary>
     /// The moment a member had to have joined by to owe a verdict on this game —
     /// when it went before the Council, or failing that when it concluded.
     /// </summary>

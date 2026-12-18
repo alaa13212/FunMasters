@@ -47,6 +47,14 @@ public static class LucianRemarks
         return remarks;
     }
 
+    /// <summary>The verdicts panel: how many concluded titles still await the member's judgment.</summary>
+    public static List<string> ForDocket(int pendingTitles) => pendingTitles switch
+    {
+        0 => [],
+        1 => ["The Council notes with... interest... that a concluded title still awaits your judgment."],
+        _ => [$"The Council notes with... interest... that {pendingTitles} concluded titles still await your judgment."]
+    };
+
     private static string Join(IReadOnlyList<string> items)
     {
         if (items.Count > MaxNamed)
