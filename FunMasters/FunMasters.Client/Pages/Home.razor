@@ -1,8 +1,6 @@
 @page "/"
 @using FunMasters.Client.Components
-@using FunMasters.Client.Pages.Rating
 @inject ISuggestionApiService SuggestionApi
-@inject IRatingApiService RatingApi
 
 <PageTitle>Fun Masters</PageTitle>
 @if (IsMedalDay)
@@ -51,12 +49,9 @@
         }
 
 
-        @if (NeedsRating is {Count: > 0})
-        {
-            <div class="max-w-[700px] m-auto">
-                <Rater NeedsRating="NeedsRating"/>
-            </div>
-        }
+        <AuthorizeView Roles="Member">
+            <VerdictDocket/>
+        </AuthorizeView>
 
 
         @if (HomeData.QueuedSuggestions.Any())
@@ -147,8 +142,7 @@
 
 @code {
     [PersistentState] public HomePageDto? HomeData { get; set; }
-    [PersistentState] public List<NeedRatingModel>? NeedsRating { get; set; }
-    
+
     private bool _loading = true;
 
     /// <summary>
@@ -165,19 +159,12 @@
     }
 
     private SortingCriteria _sortBy = SortingCriteria.FinishDateDescending;
-    
-    [CascadingParameter] private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
             HomeData ??= await SuggestionApi.GetHomeDataAsync();
-            
-            var authState = await AuthenticationStateTask!;
-            if (authState.User.Identity?.IsAuthenticated == true && authState.User.IsInRole("Member"))
-                NeedsRating ??= (await RatingApi.GetUnratedSuggestionsAsync()).Select(s => new NeedRatingModel(s)).ToList();
-                
         }
         catch (Exception)
         {

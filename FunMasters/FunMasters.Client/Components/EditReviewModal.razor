@@ -9,10 +9,7 @@
 <div class="modal modal-open" role="dialog" aria-modal="true" aria-label="Edit your review">
     <div class="modal-box max-w-2xl">
         <h3 class="text-2xl text-primary mb-1 break-words">Edit your review</h3>
-        @if (!string.IsNullOrWhiteSpace(GameTitle))
-        {
-            <p class="opacity-70 mb-4 break-words">@GameTitle</p>
-        }
+        <p class="opacity-70 mb-4 break-words">@Game.Title</p>
 
         <ReviewForm Model="Model"
                     FormName="@("edit-review-" + Rating.Id.ToString("n"))"
@@ -38,10 +35,8 @@
 
 @code {
     [Parameter, EditorRequired] public RatingDto Rating { get; set; } = null!;
-    [Parameter] public string? GameTitle { get; set; }
-
-    /// <summary>Whether the active-window playtime figure is meaningful for this title.</summary>
-    [Parameter] public bool ShowPlaytime2Weeks { get; set; }
+    /// <summary>The title the verdict is on: the form takes its name, state and dates from it.</summary>
+    [Parameter, EditorRequired] public SuggestionDto Game { get; set; } = null!;
 
     [Parameter] public EventCallback OnSaved { get; set; }
     [Parameter] public EventCallback OnClosed { get; set; }
@@ -60,18 +55,9 @@
 
         _loadedFor = Rating.Id;
         _error = null;
-        Model = new ReviewFormModel
-        {
-            Score = Rating.DecimalScore,
-            Comment = Rating.Comment,
-            ShowPlaytime2Weeks = ShowPlaytime2Weeks,
-            PlaytimeHours = ToHours(Rating.PlaytimeForeverMinutes),
-            Playtime2WeeksHours = ToHours(Rating.Playtime2WeeksMinutes)
-        };
+        Model = ReviewFormModel.ForTitle(Game.Status, Game.ActiveAtUtc, Game.FinishedAtUtc);
+        Model.LoadVerdict(Rating.DecimalScore, Rating.Comment, Rating.PlaytimeForeverMinutes, Rating.Playtime2WeeksMinutes);
     }
-
-    private static decimal? ToHours(int? minutes) =>
-        minutes.HasValue ? Math.Round(minutes.Value / 60m, 1) : null;
 
     private async Task Save()
     {
@@ -80,13 +66,7 @@
 
         try
         {
-            var result = await RatingApi.UpdateRatingAsync(Rating.Id, new UpdateRatingRequest
-            {
-                Score = (int)(Model.Score * 10),
-                Comment = Model.Comment,
-                ManualPlaytimeMinutes = ToMinutes(Model.PlaytimeHours),
-                ManualPlaytime2WeeksMinutes = ShowPlaytime2Weeks ? ToMinutes(Model.Playtime2WeeksHours) : null
-            });
+            var result = await RatingApi.UpdateRatingAsync(Rating.Id, Model.ToUpdateRequest());
 
             if (result.Success)
             {
@@ -105,9 +85,6 @@
             Model.IsSubmitting = false;
         }
     }
-
-    private static int? ToMinutes(decimal? hours) =>
-        hours.HasValue ? (int)(hours.Value * 60) : null;
 
     private Task CloseAsync() => Model.IsSubmitting ? Task.CompletedTask : OnClosed.InvokeAsync();
 }

@@ -1,0 +1,72 @@
+@using System.Globalization
+
+@* One title on the verdicts panel: a row saying what it is and where its verdicts stand, which
+   opens to whatever the panel puts inside it. The row only displays; it never saves anything. *@
+<li class="rounded-box border bg-base-200 overflow-hidden @(IsOpen ? "border-primary/50" : "border-base-content/10")">
+    <button type="button" class="fm-docket-row" aria-expanded="@(IsOpen ? "true" : "false")" @onclick="OnToggle">
+        <img src="@Game.CoverImageUrl" alt="" class="fm-docket-cover"/>
+        <span class="min-w-0">
+            <span class="block font-semibold text-primary leading-tight break-words">@Game.Title</span>
+            <span class="flex items-center gap-1.5 text-xs opacity-60 mt-1">
+                <img src="@Game.SuggestedByAvatarUrl" alt="" class="size-4 mask mask-squircle"/>
+                @Game.SuggestedByUserName
+            </span>
+            <span class="flex flex-wrap gap-1.5 mt-2">
+                <span class="badge badge-sm badge-soft">@EndedText</span>
+                @if (ReminderText is { } reminder)
+                {
+                    <span class="badge badge-sm badge-soft badge-warning"
+                          title="In the group chat at 9 AM, with everyone else still owing a verdict">@reminder</span>
+                }
+                @if (YoursIsLast)
+                {
+                    <span class="badge badge-sm badge-soft badge-error">Yours is the last verdict</span>
+                }
+            </span>
+        </span>
+        <span class="fm-docket-tally">
+            <VerdictTally Delivered="Entry.VerdictsDelivered" Awaited="Entry.VerdictsAwaited" IncludesYou="Entry.AwaitsYou"/>
+        </span>
+        <svg class="fm-docket-chevron transition-transform @(IsOpen ? "rotate-180 text-primary" : "opacity-60")"
+             viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M1.6 5.1a.6.6 0 0 1 .85 0L8 10.65l5.55-5.55a.6.6 0 1 1 .85.85l-6 6a.6.6 0 0 1-.85 0l-6-6a.6.6 0 0 1 0-.85"/>
+        </svg>
+    </button>
+    @if (IsOpen)
+    {
+        <div class="border-t border-base-content/10 px-4 pb-4">
+            @ChildContent
+        </div>
+    }
+</li>
+
+@code {
+    [Parameter, EditorRequired] public DocketEntryDto Entry { get; set; } = null!;
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+
+    /// <summary>Shown under the row while it is open.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private SuggestionDto Game => Entry.Game;
+
+    private bool YoursIsLast => Entry.AwaitsYou && Entry.VerdictsAwaited - Entry.VerdictsDelivered == 1;
+
+    private string EndedText =>
+        FunMastersTime.CalendarDaysBetween(Game.FinishedAtUtc!.Value, FunMastersTime.UtcNow) switch
+        {
+            <= 0 => "Ended today",
+            1 => "Ended yesterday",
+            var days => $"Ended {days} days ago"
+        };
+
+    /// <summary>Only ever says what Lucian will do: the server leaves the time empty when he won't.</summary>
+    private string? ReminderText => Entry.NextReminderAtUtc is { } at
+        ? FunMastersTime.CalendarDaysBetween(FunMastersTime.UtcNow, at) switch
+        {
+            <= 0 => "Lucian names you at 9 AM",
+            1 => "Lucian names you tomorrow",
+            _ => $"Lucian names you on {(at + FunMastersTime.UtcPlus3).ToString("dddd", CultureInfo.InvariantCulture)}"
+        }
+        : null;
+}
